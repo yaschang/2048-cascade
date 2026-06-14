@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2048 Cascade V76 - Breakpoint Master</title>
+    <link rel="manifest" href="manifest.json">
+    <script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').then(() => {
+          console.log('PWA Service Worker Registered!');
+        });
+      }
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+            background-color: #000;
+            color: white;
+            overflow: hidden;
+        }
+
+        .party-bg {
+            background: radial-gradient(circle at center, #0a0a25 0%, #000 100%);
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+        }
+
+        .tile {
+            transition: top 0.1s cubic-bezier(0.19, 1, 0.22, 1), left 0.1s cubic-bezier(0.19, 1, 0.22, 1), transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.1s, filter 0.05s;
+            position: absolute;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+            font-weight: 900;
+            user-select: none;
+            z-index: 10;
+            width: calc(25% - 0.75rem);
+            height: calc(25% - 0.75rem);
+        }
+
+        .tile-flash {
+            filter: brightness(4) !important;
+            transform: translate(0.375rem, 0.375rem) scale(1.1) !important;
+            z-index: 20 !important;
+        }
+
+        .tile-fixed {
+            background: linear-gradient(145deg, #222, #000) !important;
+            border: 2px solid #444 !important;
+            color: #666 !important;
+            box-shadow: inset 1px 1px 2px rgba(255,255,255,0.05), inset -1px -1px 2px rgba(0,0,0,0.8) !important;
+        }
+
+        /* COMBO BREAK 演出 */
+        .tile-break {
+            animation: break-shockwave 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            z-index: 50 !important;
+        }
+        @keyframes break-shockwave {
+            0% { transform: scale(1); filter: brightness(1) drop-shadow(0 0 0 cyan); }
+            30% { transform: scale(1.5); filter: brightness(5) drop-shadow(0 0 30px cyan); box-shadow: 0 0 50px 20px rgba(0,255,255,0.8); }
+            100% { transform: scale(1); filter: brightness(1); }
+        }
+
+        .screen-flash {
+            animation: flash-white 0.3s ease-out forwards;
+        }
+        @keyframes flash-white {
+            0% { background: white; opacity: 0.5; }
+            100% { background: transparent; opacity: 0; }
+        }
+
+        .xe-logo-main {
+            font-weight: 900;
+            font-style: italic;
+            letter-spacing: -0.08em;
+            color: #22d3ee;
+            display: inline-block;
+            line-height: 0.85;
+            text-shadow: 0 0 20px rgba(34, 211, 238, 0.5);
+            pointer-events: none;
+        }
+
+        .crash-filter {
+            animation: crash-slow 2.5s cubic-bezier(0.1, 0, 0.1, 1) forwards;
+        }
+        @keyframes crash-slow {
+            0% { filter: brightness(1); transform: scale(1); }
+            5% { filter: brightness(10) invert(1); transform: scale(1.02); }
+            10% { filter: brightness(0.5) contrast(2); transform: scale(0.98); }
+            15% { filter: brightness(5) saturate(0); }
+            100% { filter: brightness(0.8) contrast(1.2) sepia(0.5); transform: scale(1); }
+        }
+
+        .register-input {
+            background: rgba(0, 0, 0, 0.9) !important;
+            border: 2px solid #22d3ee !important;
+            box-shadow: 0 0 20px rgba(34, 211, 238, 0.4);
+            color: white !important;
+            text-align: center;
+            font-weight: 900;
+            letter-spacing: 0.1em;
+            outline: none;
+            border-radius: 12px;
+            pointer-events: auto !important;
+            transition: all 0.3s;
+        }
+
+        #ui-root {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            pointer-events: none;
+        }
+        
+        .overlay-container {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            transition: opacity 0.5s, visibility 0.5s;
+        }
+
+        .hidden-ui {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none !important;
+        }
+
+        .ui-clickable {
+            pointer-events: auto !important;
+            cursor: pointer;
+        }
+        
+        .scrollable-area {
+            touch-action: pan-y !important;
+            overflow-y: auto !important;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #22d3ee; border-radius: 3px; }
+
+        .btn-start {
+            background-color: #0891b2;
+            color: white;
+            padding: 1rem 4rem;
+            border-radius: 9999px;
+            font-weight: 900;
+            font-size: 1.25rem;
+            text-transform: uppercase;
+            transition: all 0.2s;
+            box-shadow: 0 10px 25px -5px rgba(8, 145, 178, 0.4);
+            border: none;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-start:hover {
+            background-color: #22d3ee;
+            color: black;
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(34, 211, 238, 0.6);
+        }
+
+        #notification {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #22d3ee;
+            color: black;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 900;
+            z-index: 10000;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+
+        .ranking-item-new {
+            background: rgba(34, 211, 238, 0.2) !important;
+            border: 1px solid #22d3ee !important;
+            animation: pulse-ranking 1s infinite alternate;
+        }
+        @keyframes pulse-ranking {
+            from { border-color: #22d3ee; box-shadow: 0 0 5px cyan; }
+            to { border-color: #fff; box-shadow: 0 0 15px cyan; }
+        }
+
+        @keyframes warning-pulse {
+            from { color: #f87171; transform: scale(1); filter: drop-shadow(0 0 0px #ef4444); }
+            to { color: #ef4444; transform: scale(1.1); filter: drop-shadow(0 0 10px #ef4444); }
+        }
+        .text-warning {
+            animation: warning-pulse 0.4s infinite alternate ease-in-out !important;
+        }
+
+        .combo-popup {
+            position: absolute;
+            color: #22d3ee;
+            font-weight: 900;
+            font-size: 1.5rem;
+            pointer-events: none;
+            z-index: 100;
+            text-shadow: 0 0 15px rgba(34, 211, 238, 1);
+            animation: combo-float 0.8s forwards ease-out;
+        }
+        @keyframes combo-float {
+            0% { opacity: 0; transform: translateY(0) scale(0.5); }
+            20% { opacity: 1; transform: translateY(-30px) scale(1.4); }
+            100% { opacity: 0; transform: translateY(-80px) scale(1); }
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-4 overflow-hidden">
+    <div id="flash-layer" class="fixed inset-0 pointer-events-none z-[10000]"></div>
+    <div class="party-bg" id="party-bg"></div>
+    <div id="notification">スコアを送信中...</div>
+
+    <!-- Top Info UI -->
+    <div class="w-full max-w-[400px] flex justify-between items-end mb-4 z-[100]">
+        <div id="top-left-title" class="invisible">
+            <h1 class="text-xl font-black text-cyan-400 italic tracking-tighter leading-none uppercase">CASCADE 2048</h1>
+            <div class="text-[7px] text-white/30 font-bold tracking-widest mt-1 uppercase">Breakpoint Master Active</div>
+        </div>
+        <div class="flex gap-2 items-stretch">
+            <div class="bg-white/5 backdrop-blur-xl border border-white/10 px-4 py-1.5 rounded-lg text-center flex flex-col justify-center min-w-[100px]">
+                <div class="text-[8px] text-cyan-400 uppercase font-black tracking-widest opacity-70">Next Junk</div>
+                <div id="move-debug" class="text-lg font-black leading-none">15</div>
+                <div id="occupancy-debug" class="text-[7px] font-black text-white/20 tracking-widest mt-1 uppercase">Fill: 0%</div>
+            </div>
+            <div class="bg-white/5 backdrop-blur-xl border border-white/10 px-4 py-1.5 rounded-lg text-center min-w-[100px] flex flex-col justify-center">
+                <div class="text-[8px] text-cyan-400 uppercase font-black tracking-widest opacity-70">Score</div>
+                <div id="score" class="text-lg font-black leading-none">0</div>
+                <button onclick="forceGameOver()" class="text-[7px] font-black text-red-500/60 hover:text-red-400 uppercase tracking-widest mt-1 ui-clickable leading-none">● GIVE UP</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="board-container" class="relative w-full max-w-[400px] aspect-square bg-slate-900/40 rounded-xl p-3 shadow-2xl border border-white/10 backdrop-blur-sm overflow-hidden ui-clickable">
+        <div id="grid-bg" class="grid grid-cols-4 grid-rows-4 gap-3 w-full h-full"></div>
+        <div id="tile-layer" class="absolute inset-0 p-3 pointer-events-none"></div>
+    </div>
+
+    <div id="ui-root">
+        <!-- Start Screen -->
+        <div id="start-overlay" class="overlay-container bg-black/98 backdrop-blur-3xl p-6">
+            <div class="mb-4 text-center pointer-events-none flex flex-col items-center relative z-10">
+                <h2 class="text-6xl xe-logo-main">CASCADE</h2>
+                <h3 class="text-8xl xe-logo-main -mt-2">2048</h3>
+                <div class="mt-6 opacity-20">
+                    <span class="text-[8px] font-black text-cyan-400 tracking-[0.5em] uppercase">V76 - Breakpoint Master</span>
+                </div>
+            </div>
+            
+            <div class="mb-10 p-5 border border-cyan-500/20 rounded-2xl bg-cyan-950/10 w-full max-w-[280px] pointer-events-none relative z-10">
+                <h4 class="text-[8px] font-black text-cyan-500 tracking-[0.4em] mb-3 uppercase text-center opacity-70">GAME RULE</h4>
+                <div class="space-y-1.5 text-[10px] text-cyan-300 font-black tracking-widest text-center leading-relaxed">
+                    <p>● Slide all Tiles. ↕️↔️</p>
+                    <p>● Merge to 2048. 🔢🔥</p>
+                    <p>● Master the Combos. ⚡✨</p>
+                </div>
+            </div>
+
+            <button id="game-start-btn" onclick="bootGame()" class="btn-start relative z-20">
+                GAME START
+            </button>
+            
+            <div class="flex gap-8 mt-10 relative z-20">
+                <button onclick="toggleRankingModal()" class="flex flex-col items-center gap-1 group ui-clickable">
+                    <div class="bg-white/5 p-3 rounded-full group-hover:bg-cyan-500/20 transition-colors">
+                        <svg class="w-4 h-4 text-cyan-400" fill="currentColor" viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>
+                    </div>
+                    <span class="text-[8px] text-slate-500 font-bold uppercase tracking-widest text-nowrap">Ranking</span>
+                </button>
+                <button onclick="toggleRevModal()" class="flex flex-col items-center gap-1 group ui-clickable">
+                    <div class="bg-white/5 p-3 rounded-full group-hover:bg-indigo-500/20 transition-colors">
+                        <svg class="w-4 h-4 text-indigo-400" fill="currentColor" viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+                    </div>
+                    <span class="text-[8px] text-slate-500 font-bold uppercase tracking-widest text-nowrap">Archive</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="game-over-overlay" class="overlay-container bg-black/95 backdrop-blur-3xl p-6 hidden-ui">
+            <h2 class="text-5xl font-black mb-12 text-white tracking-tighter uppercase">Game Over</h2>
+            <div class="mb-10 text-center w-full max-w-[280px]">
+                <p id="final-score" class="text-3xl text-white font-black tracking-widest mb-8 uppercase">Score: 0</p>
+                <input type="text" id="user-name" maxlength="8" placeholder="YOUR NAME?" class="w-full py-4 px-2 text-xl register-input ui-clickable">
+            </div>
+            <button id="submit-score-btn" onclick="handleSaveAndExit()" class="btn-start bg-cyan-600 text-sm py-4 px-12 ui-clickable">SAVE & EXIT</button>
+        </div>
+
+        <div id="ranking-modal" class="fixed inset-0 bg-black/98 backdrop-blur-md hidden flex items-center justify-center p-6 ui-clickable" onclick="toggleRankingModal()">
+            <div class="bg-slate-900 w-full max-w-sm rounded-2xl p-6 border border-cyan-500/30 shadow-2xl" onclick="event.stopPropagation()">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-lg font-black text-cyan-400 tracking-tighter uppercase">Global TOP 100</h3>
+                    <button onclick="toggleRankingModal()" class="text-slate-500 hover:text-white text-2xl ui-clickable">✕</button>
+                </div>
+                <div id="leaderboard-list" class="space-y-2 max-h-[50vh] scrollable-area pr-2 custom-scrollbar text-xs text-white"></div>
+            </div>
+        </div>
+
+        <div id="rev-modal" class="fixed inset-0 bg-black/98 backdrop-blur-md hidden flex items-center justify-center p-6 ui-clickable" onclick="toggleRevModal()">
+            <div class="bg-slate-900 w-full max-w-sm rounded-2xl p-6 border border-white/10 shadow-2xl" onclick="event.stopPropagation()">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-lg font-black text-cyan-400 tracking-tighter uppercase">Evolution Archive</h3>
+                    <button onclick="toggleRevModal()" class="text-slate-500 hover:text-white text-2xl ui-clickable">✕</button>
+                </div>
+                <div class="space-y-4 max-h-[60vh] scrollable-area pr-2 custom-scrollbar text-slate-400 pb-10">
+                    <div class="border-l-2 border-cyan-400 pl-4 py-1">
+                        <div class="font-black text-white text-[10px] mb-1">V71 - V80: Strategic Era (Current)</div>
+                        <p class="text-[9px]">COMBO BREAKの実装と同期処理バグの解消。コンボ吸着ロジックの修正とJUNK制限。</p>
+                    </div>
+                    <div class="border-l-2 border-cyan-600 pl-4 py-1">
+                        <div class="font-black text-white text-[10px] mb-1">V61 - V70: High-Fidelity Era</div>
+                        <p class="text-[9px]">絶望のヒットストップ、クラッシュ演出、JUNK解放システムの洗練。UIヒエラルキーの刷新。</p>
+                    </div>
+                    <div class="border-l-2 border-indigo-600 pl-4 py-1">
+                        <div class="font-black text-white text-[10px] mb-1">V51 - V60: Audio Master Era</div>
+                        <p class="text-[9px]">TR-909ドラムエンジンの動的盛り上がりと、音階上昇コンボSEの実装。</p>
+                    </div>
+                    <div class="border-l-2 border-slate-500 pl-4 py-1">
+                        <div class="font-black text-white text-[10px] mb-1">V41 - V50: Cloud Era</div>
+                        <p class="text-[9px]">GAS連携によるグローバルランキングと通信プロトコルの安定化。</p>
+                    </div>
+                    <div class="border-l-2 border-slate-600 pl-4 py-1">
+                        <div class="font-black text-white text-[10px] mb-1">V31 - V40: UI Foundation</div>
+                        <p class="text-[9px]">モダンUIパーツの導入とアニメーション補間ロジックの改善。</p>
+                    </div>
+                    <div class="border-l-2 border-slate-700 pl-4 py-1">
+                        <div class="font-black text-white text-[10px] mb-1">V21 - V30: Mechanics Focus</div>
+                        <p class="text-[9px]">物理JUNKの配置アルゴリズムと合体倍率計算の最適化。</p>
+                    </div>
+                    <div class="border-l-2 border-slate-800 pl-4 py-1">
+                        <div class="font-black text-white text-[10px] mb-1">V11 - V20: Prototype Expansion</div>
+                        <p class="text-[9px]">スコアシステムと初期サウンドエンジンの統合。</p>
+                    </div>
+                    <div class="border-l-2 border-slate-900 pl-4 py-1 opacity-70">
+                        <div class="font-black text-white text-[10px] mb-1">V1 - V10: Core Birth</div>
+                        <p class="text-[9px]">2048 Cascadeのコアロジック誕生。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="w-full max-w-[400px] mt-4 flex justify-between items-center z-[100]">
+        <div class="flex items-center gap-4 bg-white/5 px-4 py-2 rounded-xl border border-white/5 backdrop-blur-md flex-grow mr-4">
+            <svg class="w-4 h-4 text-slate-500" fill="currentColor" viewBox="0 0 24 24"><path d="M14 5v14l-4.5-4.5H6V9.5h3.5L14 5zm3 7c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+            <input type="range" id="volume-slider" min="0" max="1" step="0.01" value="0.5" class="flex-grow ui-clickable">
+        </div>
+        <button onclick="toggleAudio()" id="audio-toggle" class="bg-white/5 p-3 rounded-xl border border-white/5 text-cyan-400 ui-clickable">
+            <svg id="speaker-icon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+        </button>
+    </div>
+
+    <script>
+        const GAS_URL = 'https://script.google.com/macros/s/AKfycbwrFH_T8-F5WYXNIahDLXlzRe_vGDOzQnBzukS77Em9JfD9yP26wJXxJa3bI-2Q5Y5_/exec';
+        let audioCtx, masterGain, audioEnabled = true, nextBeatTime = 0, beatCount = 0;
+        let isGameActive = false, isGameOverPhase = false, isProcessing = false;
+        let grid = [], score = 0, nextTileId = 0, moveCounter = 0;
+        let fillRatio = 0, maxTileValue = 2, intensity = 0, targetIntensity = 0;
+        
+        const tileLayer = document.getElementById('tile-layer');
+        const scoreEl = document.getElementById('score');
+        const volSlider = document.getElementById('volume-slider');
+        const boardContainer = document.getElementById('board-container');
+        const startOverlay = document.getElementById('start-overlay');
+        const gameOverOverlay = document.getElementById('game-over-overlay');
+        const topLeftTitle = document.getElementById('top-left-title');
+
+        async function sendScore(name, score) {
+            showNotification("Syncing...");
+            try {
+                await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ name, score }) });
+                showNotification("Success!");
+                playPing(0.15);
+            } catch (e) { showNotification("Sync Failed."); }
+        }
+
+        async function fetchRanking(hName = null, hScore = null) {
+            try {
+                const response = await fetch(`${GAS_URL}?t=${Date.now()}`);
+                const data = await response.json();
+                const listEl = document.getElementById('leaderboard-list');
+                data.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
+                const topList = data.slice(0, 100);
+                
+                let highlightId = null;
+                listEl.innerHTML = topList.map((s, i) => {
+                    const isNew = hName && s.name === hName && Number(s.score) === hScore;
+                    if (isNew && !highlightId) highlightId = `ranking-item-${i}`;
+                    return `<div id="ranking-item-${i}" class="ranking-item p-2 bg-white/5 rounded mt-1 flex justify-between items-center ${isNew ? 'ranking-item-new' : ''}">
+                        <span class="font-bold ${i < 3 ? 'text-yellow-400' : 'text-cyan-400'}">#${i+1}</span>
+                        <span class="flex-grow ml-3 text-ellipsis whitespace-nowrap">${s.name || 'GUEST'}</span>
+                        <span class="font-black text-white">${s.score || 0}</span>
+                    </div>`;
+                }).join('');
+
+                if (highlightId) {
+                    setTimeout(() => {
+                        const targetEl = document.getElementById(highlightId);
+                        if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }, 500);
+                }
+            } catch (e) { listEl.innerHTML = `<div class="text-red-500 text-center py-10">Sync Error</div>`; }
+        }
+
+        function showNotification(msg) {
+            const el = document.getElementById('notification');
+            el.textContent = msg; el.style.opacity = '1';
+            setTimeout(() => el.style.opacity = '0', 3000);
+        }
+
+        // --- Sound Engine ---
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            masterGain = audioCtx.createGain(); masterGain.gain.value = volSlider.value; masterGain.connect(audioCtx.destination);
+            tick();
+        }
+
+        function playPing(vol = 0.1) {
+            if (!audioCtx) return;
+            const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            o.type = 'sine'; o.frequency.setValueAtTime(880, audioCtx.currentTime);
+            g.gain.setValueAtTime(vol, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+            o.connect(g); g.connect(masterGain); o.start(); o.stop(audioCtx.currentTime + 0.25);
+        }
+
+        function playComboSE(combo) {
+            if (!audioCtx || !audioEnabled) return;
+            const now = audioCtx.currentTime;
+            const baseFreq = 523.25 * Math.pow(2, (combo - 1) / 12);
+            for (let i = 0; i < Math.min(combo, 5); i++) {
+                const t = now + (i * 0.04 * combo);
+                const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+                o.type = 'triangle'; o.frequency.setValueAtTime(baseFreq * (1 + i * 0.5), t);
+                g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+                o.connect(g); g.connect(masterGain); o.start(t); o.stop(t + 0.4);
+            }
+        }
+
+        function playNoiseBurst(vol = 0.3) {
+            if (!audioCtx) return;
+            const b = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.2, audioCtx.sampleRate);
+            const d = b.getChannelData(0); for(let i=0; i<d.length; i++) d[i] = (Math.random() * 2 - 1) * vol;
+            const s = audioCtx.createBufferSource(); s.buffer = b;
+            const g = audioCtx.createGain(); g.gain.setValueAtTime(vol, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+            s.connect(g); g.connect(masterGain); s.start();
+        }
+
+        function playKick(t) {
+            const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            o.frequency.setValueAtTime(145, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.15);
+            g.gain.setValueAtTime(1.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+            o.connect(g); g.connect(masterGain); o.start(t); o.stop(t + 0.5);
+        }
+
+        function playHat(t, v = 0.15, decay = 0.05) {
+            const b = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.1, audioCtx.sampleRate);
+            const d = b.getChannelData(0); for(let j=0; j<d.length; j++) d[j] = Math.random() * 2 - 1;
+            const s = audioCtx.createBufferSource(); s.buffer = b;
+            const g = audioCtx.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + decay);
+            s.connect(g); g.connect(masterGain); s.start(t);
+        }
+
+        function playClap(t, v = 0.2) {
+            for(let i=0; i<3; i++) {
+                const b = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.1, audioCtx.sampleRate);
+                const d = b.getChannelData(0); for(let j=0; j<d.length; j++) d[j] = Math.random() * 2 - 1;
+                const s = audioCtx.createBufferSource(); s.buffer = b;
+                const g = audioCtx.createGain(); g.gain.setValueAtTime(v, t + i*0.012);
+                g.gain.exponentialRampToValueAtTime(0.001, t + i*0.012 + 0.1);
+                s.connect(g); g.connect(masterGain); s.start(t + i*0.012);
+            }
+        }
+
+        function playBass(t, f, v=0.1) {
+            const o = audioCtx.createOscillator(); o.type = 'sawtooth';
+            const filter = audioCtx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 550;
+            const g = audioCtx.createGain(); o.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+            o.connect(filter); filter.connect(g); g.connect(masterGain); o.start(t); o.stop(t + 0.2);
+        }
+
+        function tick() {
+            while (nextBeatTime < audioCtx.currentTime + 0.1) {
+                const step = beatCount % 128; const localStep = step % 16; const beatUnit = 60 / 128;
+                if (isGameActive && audioEnabled) {
+                    if (intensity < targetIntensity) intensity += 0.005; else if (intensity > targetIntensity) intensity -= 0.005;
+                    if (localStep % 4 === 0) playKick(nextBeatTime);
+                    if (localStep % 4 === 2) { playHat(nextBeatTime, 0.15); if (intensity > 0.5) playHat(nextBeatTime, 0.1, 0.2); }
+                    if (intensity > 0.8 && localStep % 2 === 1) playHat(nextBeatTime, 0.05, 0.03);
+                    if (fillRatio >= 0.5 && (localStep === 4 || localStep === 12)) playClap(nextBeatTime, 0.15);
+                    if (fillRatio >= 0.75 && localStep % 4 === 2) playClap(nextBeatTime, 0.08);
+                    if (intensity > 0.1) {
+                        if (localStep % 8 === 0 || localStep % 8 === 3 || localStep % 8 === 6) playBass(nextBeatTime, 41.2, 0.05 + intensity * 0.1);
+                        if (intensity > 0.4 && (localStep % 16 === 10 || localStep % 16 === 13)) playBass(nextBeatTime, 41.2, 0.03 + intensity * 0.05);
+                    }
+                }
+                nextBeatTime += beatUnit / 4; beatCount++;
+            }
+            requestAnimationFrame(tick);
+        }
+
+        // --- Game Core ---
+        window.bootGame = () => { initAudio(); playPing(0.2); startGame(); };
+
+        function startGame() {
+            isGameOverPhase = false; startOverlay.classList.add('hidden-ui'); gameOverOverlay.classList.add('hidden-ui');
+            boardContainer.classList.remove('crash-filter'); topLeftTitle.classList.remove('invisible');
+            grid = []; tileLayer.innerHTML = ''; score = 0; scoreEl.textContent = '0';
+            moveCounter = 0; maxTileValue = 2; fillRatio = 0; intensity = 0; targetIntensity = 0;
+            addRandomTile(); addRandomTile(); isGameActive = true; isProcessing = false;
+            updateOccupancy(); fetchRanking();
+        }
+
+        function addRandomTile() {
+            const empty = []; const occupied = new Set(grid.map(t => `${t.r},${t.c}`));
+            for(let r=0; r<4; r++) for(let c=0; c<4; c++) if(!occupied.has(`${r},${c}`)) empty.push({r,c});
+            if(empty.length) {
+                const pos = empty[Math.floor(Math.random() * empty.length)];
+                const tile = { id: nextTileId++, value: Math.random() < 0.9 ? 2 : 4, r: pos.r, c: pos.c, isFixed: false };
+                grid.push(tile); createTileElement(tile); updateOccupancy();
+            }
+        }
+
+        function updateOccupancy() {
+            fillRatio = grid.length / 16;
+            document.getElementById('occupancy-debug').textContent = `Fill: ${Math.round(fillRatio * 100)}%`;
+            const rem = 15 - (moveCounter % 15); const moveEl = document.getElementById('move-debug'); moveEl.textContent = rem;
+            if (rem <= 3) moveEl.classList.add('text-warning'); else moveEl.classList.remove('text-warning');
+            boardContainer.style.borderColor = fillRatio >= 0.7 ? `rgba(255, 0, 0, ${ (fillRatio-0.7)/0.3 })` : 'rgba(255,255,255,0.1)';
+            targetIntensity = Math.min(1, (Math.log2(maxTileValue) - 1) / 10);
+        }
+
+        const COLORS = { 2: '#164e63', 4: '#0891b2', 8: '#0e7490', 16: '#2563eb', 32: '#4f46e5', 64: '#7c3aed', 128: '#9333ea', 256: '#c026d3', 512: '#db2777', 1024: '#e11d48', 2048: '#f97316' };
+        
+        function createTileElement(tile) {
+            const el = document.createElement('div'); el.id = `tile-${tile.id}`; el.className = 'tile'; 
+            applyStyle(el, tile); tileLayer.appendChild(el);
+            requestAnimationFrame(() => updatePos(tile));
+        }
+
+        function applyStyle(el, tile) {
+            if (tile.isFixed) { el.classList.add('tile-fixed'); el.textContent = tile.value; }
+            else { el.classList.remove('tile-fixed'); el.style.backgroundColor = COLORS[tile.value] || '#000'; el.style.boxShadow = `0 0 15px ${COLORS[tile.value] || '#fff'}`; el.textContent = tile.value; }
+            el.style.fontSize = tile.value >= 1000 ? '1rem' : '1.5rem';
+        }
+
+        function updatePos(t) { const el = document.getElementById(`tile-${t.id}`); if(el){ el.style.top = `${t.r * 25}%`; el.style.left = `${t.c * 25}%`; } }
+
+        async function handleMove(direction) {
+            if(isProcessing || !isGameActive) return; isProcessing = true;
+            const stateBefore = grid.map(t => ({id: t.id, r: t.r, c: t.c}));
+            let moved = await slide(direction);
+            let combo = 0; 
+            
+            // 重要：同期処理ループで連鎖を確実に実行。フリーズ防止。
+            while(true) { 
+                const pairs = findPairs(direction); 
+                if(pairs.length > 0) { 
+                    await execute(pairs, ++combo, direction); 
+                } else break; 
+            }
+
+            if(stateBefore.some(b => { const a = grid.find(curr => curr.id === b.id); return !a || a.r !== b.r || a.c !== b.c; }) || combo > 0) {
+                moveCounter++; maxTileValue = Math.max(...grid.map(t => t.value));
+                if(moveCounter % 15 === 0) spawnFixedObstacle();
+                // コンボ数に基づくBREAK判定をここに確実に配置
+                if(combo >= 3) {
+                    triggerBreak();
+                }
+                addRandomTile(); checkGameOver();
+            }
+            isProcessing = false;
+        }
+
+        function triggerBreak() {
+            const junks = grid.filter(t => t.isFixed);
+            if (junks.length > 0) {
+                const flash = document.getElementById('flash-layer');
+                flash.classList.add('screen-flash');
+                setTimeout(() => flash.classList.remove('screen-flash'), 300);
+
+                const target = junks[Math.floor(Math.random() * junks.length)];
+                target.isFixed = false;
+                const el = document.getElementById(`tile-${target.id}`);
+                if (el) { 
+                    applyStyle(el, target); 
+                    el.classList.add('tile-break'); 
+                    setTimeout(() => el.classList.remove('tile-break'), 600); 
+                }
+                showNotification("!! COMBO BREAK !!"); 
+                playNoiseBurst(0.4);
+            }
+        }
+
+        function spawnFixedObstacle() {
+            const empty = []; const occupied = new Set(grid.map(t => `${t.r},${t.c}`));
+            for(let r=0; r<4; r++) for(let c=0; c<4; c++) if(!occupied.has(`${r},${c}`)) empty.push({r,c});
+            if(empty.length) {
+                const pos = empty[Math.floor(Math.random() * empty.length)];
+                const fixedCount = grid.filter(t => t.isFixed).length;
+                let val = Math.max(2, Math.floor(maxTileValue / Math.pow(8, fixedCount + 1)));
+                val = Math.min(val, 64);
+                val = Math.pow(2, Math.floor(Math.log2(val)));
+                const tile = { id: nextTileId++, value: val, r: pos.r, c: pos.c, isFixed: true };
+                grid.push(tile); createTileElement(tile); updateOccupancy(); playNoiseBurst(0.2);
+            }
+        }
+
+        async function slide(dir) {
+            let moved = false; const dr = dir === 'ArrowUp' ? -1 : dir === 'ArrowDown' ? 1 : 0; const dc = dir === 'ArrowLeft' ? -1 : dir === 'ArrowRight' ? 1 : 0;
+            grid.sort((a,b) => (dr!==0) ? (dr>0 ? b.r-a.r : a.r-b.r) : (dc>0 ? b.c-a.c : a.c-b.c));
+            for(let t of grid) {
+                if(t.isFixed) continue; let nr = t.r, nc = t.c;
+                while(true) { const r = nr+dr, c = nc+dc; if(r<0||r>=4||c<0||c>=4||grid.find(g=>g.r===r&&g.c===c)) break; nr=r; nc=c; moved=true; }
+                if(t.r !== nr || t.c !== nc) { t.r = nr; t.c = nc; updatePos(t); }
+            }
+            if(moved) await new Promise(r => setTimeout(r, 80)); return moved;
+        }
+
+        function findPairs(dir) {
+            const pairs = []; const used = new Set();
+            for(let r=0; r<4; r++) for(let c=0; c<4; c++) {
+                const t = grid.find(g=>g.r===r&&g.c===c&&!used.has(g.id)); if(!t) continue;
+                for(let pos of [{r:r-1,c},{r:r+1,c},{r:r,c:c-1},{r:r,c:c+1}]) {
+                    const pM = grid.find(n=>n.r===pos.r&&n.c===pos.c&&n.value===t.value&&!used.has(n.id));
+                    // 移動距離の短い（移動方向の先にある）タイルを target にするロジック
+                    if(pM && !(t.isFixed && pM.isFixed)) {
+                        let target, actor;
+                        if(dir==='ArrowUp'){[target,actor]=t.r<pM.r?[t,pM]:[pM,t];}
+                        else if(dir==='ArrowDown'){[target,actor]=t.r>pM.r?[t,pM]:[pM,t];}
+                        else if(dir==='ArrowLeft'){[target,actor]=t.c<pM.c?[t,pM]:[pM,t];}
+                        else{[target,actor]=t.c>pM.c?[t,pM]:[pM,t];}
+                        pairs.push({target,actor}); used.add(t.id); used.add(pM.id); break;
+                    }
+                }
+            }
+            return pairs;
+        }
+
+        async function execute(pairs, combo, dir) {
+            pairs.forEach(p => { 
+                const elT = document.getElementById(`tile-${p.target.id}`); 
+                if(elT){ elT.classList.add('tile-flash'); showComboPopup(p.target.r, p.target.c, combo); } 
+            });
+            playComboSE(combo); 
+            
+            await new Promise(r => setTimeout(r, 100));
+
+            pairs.forEach(p => {
+                const {target, actor} = p; 
+                const elA = document.getElementById(`tile-${actor.id}`); 
+                // 吸着：actor を target の位置へ移動させる
+                actor.r = target.r; actor.c = target.c; 
+                updatePos(actor);
+
+                target.value *= 2; 
+                target.isFixed = false; 
+                score += target.value * combo;
+                
+                const elT = document.getElementById(`tile-${target.id}`); 
+                if(elT){ applyStyle(elT, target); elT.classList.remove('tile-flash'); }
+                if(elA) elA.remove(); 
+                
+                grid = grid.filter(t => t.id !== actor.id);
+            });
+
+            scoreEl.textContent = score; 
+            updateOccupancy();
+            await new Promise(r => setTimeout(r, 50)); 
+        }
+
+        function showComboPopup(r, c, combo) {
+            const popup = document.createElement('div'); popup.className = 'combo-popup'; popup.textContent = `x${combo}`;
+            popup.style.top = `${r*25+5}%`; popup.style.left = `${c*25+10}%`; boardContainer.appendChild(popup);
+            setTimeout(() => popup.remove(), 800);
+        }
+
+        function checkGameOver() {
+            if(grid.length < 16) return;
+            for(let t of grid) { if(grid.find(n => n.value === t.value && (Math.abs(n.r-t.r)+Math.abs(n.c-t.c)===1))) return; }
+            forceGameOver();
+        }
+
+        window.forceGameOver = async function() {
+            if (!isGameActive) return; isGameActive = false; await new Promise(r => setTimeout(r, 500));
+            boardContainer.classList.add('crash-filter'); playNoiseBurst(0.4);
+            document.getElementById('final-score').textContent = `SCORE: ${score}`;
+            setTimeout(() => { isGameOverPhase = true; gameOverOverlay.classList.remove('hidden-ui'); document.getElementById('user-name').focus(); }, 1200); 
+        };
+
+        window.handleSaveAndExit = async function() {
+            const btn = document.getElementById('submit-score-btn'); btn.disabled = true; btn.textContent = "Syncing...";
+            const name = (document.getElementById('user-name').value || 'GUEST').trim(); const cScore = score;
+            await sendScore(name, cScore); 
+            gameOverOverlay.classList.add('hidden-ui');
+            startOverlay.classList.remove('hidden-ui'); 
+            isGameOverPhase = false;
+            document.getElementById('ranking-modal').classList.remove('hidden'); 
+            fetchRanking(name, cScore);
+            btn.disabled = false; btn.textContent = "SAVE & EXIT";
+        };
+
+        window.toggleRankingModal = () => { const m = document.getElementById('ranking-modal'); m.classList.toggle('hidden'); if(!m.classList.contains('hidden')) fetchRanking(); };
+        window.toggleRevModal = () => { document.getElementById('rev-modal').classList.toggle('hidden'); };
+        window.toggleAudio = () => { audioEnabled = !audioEnabled; document.getElementById('audio-toggle').classList.toggle('text-cyan-400', audioEnabled); };
+
+        window.addEventListener('keydown', e => { if(isGameActive && e.key.includes('Arrow')) { e.preventDefault(); handleMove(e.key); } });
+        let ts=null; window.addEventListener('touchstart', e => ts={x:e.touches[0].clientX, y:e.touches[0].clientY});
+        window.addEventListener('touchend', e => { 
+            if(!ts) return; const dx=e.changedTouches[0].clientX-ts.x, dy=e.changedTouches[0].clientY-ts.y; 
+            if(Math.max(Math.abs(dx), Math.abs(dy))>30) { if(Math.abs(dx)>Math.abs(dy)) handleMove(dx>0?'ArrowRight':'ArrowLeft'); else handleMove(dy>0?'ArrowDown':'ArrowUp'); } ts=null; 
+        });
+    </script>
+</body>
+</html>

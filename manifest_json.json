@@ -1,0 +1,17 @@
+{
+  "name": "2048 Cascade V76",
+  "short_name": "Cascade2048",
+  "description": "Strategic Cascade 2048 Game with TR-909 Audio Engine",
+  "start_url": "2048_cascade.html",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#22d3ee",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://cdn.tailwindcss.com/favicon.ico",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}
